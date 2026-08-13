@@ -1,0 +1,89 @@
+import os
+import requests
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+SMSPOOL_API_KEY = os.getenv("SMSPOOL_API_KEY")
+
+# Liste des services populaires à afficher en accès rapide
+POPULAR_SERVICES = {
+    "WhatsApp": "whatsapp",
+    "Telegram": "telegram",
+    "Facebook": "facebook",
+    "Instagram / Threads": "instagram",
+    "TikTok": "tiktok",
+    "Google / Gmail": "google",
+    "OpenAI / ChatGPT": "openai",
+    "Twitter / X": "twitter"
+}
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = [
+        [InlineKeyboardButton("📱 Choisir un service (SMS)", callback_data="list_services")],
+        [InlineKeyboardButton("💳 Recharger mon solde", callback_data="recharge")],
+        [InlineKeyboardButton("ℹ️ Mon Compte / Solde", callback_data="account")]
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    welcome_text = (
+        "👋 **Bienvenue sur QuickOTP Bot !**\n\n"
+        "Obtenez vos numéros virtuels instantanément pour vos vérifications SMS.\n\n"
+        "Sélectionnez une option ci-dessous :"
+    )
+    
+    if update.message:
+        await update.message.reply_text(welcome_text, reply_markup=reply_markup, parse_mode="Markdown")
+    elif update.callback_query:
+        await update.callback_query.edit_message_text(welcome_text, reply_markup=reply_markup, parse_mode="Markdown")
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "list_services":
+        keyboard = []
+        # Génération dynamique des boutons à partir de la liste
+        for name, service_id in POPULAR_SERVICES.items():
+            keyboard.append([InlineKeyboardButton(f"🔹 {name}", callback_data=f"buy_{service_id}")])
+        
+        keyboard.append([InlineKeyboardButton("🔙 Retour", callback_data="back_home")])
+        
+        await query.edit_message_text(
+            "Choisissez l'application ou le service pour lequel vous voulez un numéro :", 
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+    
+    elif query.data.startswith("buy_"):
+        service_selected = query.data.replace("buy_", "")
+        await query.edit_message_text(
+            f"⏳ Recherche de numéros disponibles pour **{service_selected.upper()}**...\n\n"
+            "*(L'intégration complète des paiements et de l'achat direct arrive dans l'étape suivante !)*",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Retour", callback_data="list_services")]])
+        )
+
+    elif query.data == "recharge":
+        await query.edit_message_text(
+            "💳 **Rechargement de solde**\n\n"
+            "Pour recharger votre compte par Mobile Money (MTN, Moov, Wave), cliquez ci-dessous :",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Retour", callback_data="back_home")]])
+        )
+
+    elif query.data == "back_home":
+        await start(update, context)
+
+def main():
+    if not TELEGRAM_TOKEN:
+        print("Erreur: TELEGRAM_TOKEN manquant !")
+        return
+
+    app = Application.builder().token(TELEGRAM_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(button_handler))
+
+    print("Bot Démarré...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
